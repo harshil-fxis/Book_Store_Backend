@@ -118,9 +118,71 @@ class Cart(base):
     book_id = Column(Integer, ForeignKey("bookstore.book_id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     quantity = Column(Integer, nullable=False, default=1)
+    price = Column(Integer, nullable=False)
     
     book = relationship("BookStore", back_populates="cart")
     user = relationship("User", back_populates="cart")
+    
+    
+class Payment_Method(str, enum.Enum):
+    cash = "Cash"
+    card = "Card"
+    upi = "Upi"  
+  
+class Booking(base):
+    __tablename__ = "booking"
+    
+    booking_id = Column(Integer, primary_key=True, index=True)
+    cart_id = Column(Integer, ForeignKey("cart.cart_id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+
+    
+    #Address
+    name = Column(String, nullable=False)
+    phone = Column(Integer, nullable=False)
+    email = Column(String, nullable=False)
+    streetAddress = Column(String, nullable=False)
+    city = Column(String, nullable=False)
+    state = Column(String, nullable=False)
+    postal = Column(Integer, nullable=False)
+    country = Column(String, nullable=False)
+    
+    #Booking
+    payment_method = Column(Enum(Payment_Method), nullable=False)
+    total_price = Column(Integer, nullable=False)
+    booking_status = Column(String, default="pending")
+    
+    #Payment
+    payment_id = Column(Integer, ForeignKey("payment.payment_id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User", back_populates="booking")
+    cart = relationship("Cart", back_populates="booking")
+    payment = relationship("Payment", back_populates="booking")
+    
+    
+    
+class Payment_Status(str, enum.Enum):
+    PENDING = "Pending"
+    SUCCESS = "Success"
+    CANCEL = "Cancel"      
+     
+class Payment(base):
+    __tablename__ = "payment"
+    
+    payment_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    
+    transaction_id = Column(String, nullable=True)
+    amount = Column(Integer, nullable=False)
+    
+    payment_method = Column(Enum(Payment_Method), nullable=False)
+    payment_status = Column(Enum(Payment_Status), default=Payment_Status.PENDING)
+    create_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User", back_populates="payment")
+    booking = relationship("Booking", back_populates="payment")
+    
 
  
 # class Booking(base):

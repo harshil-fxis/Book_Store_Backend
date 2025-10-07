@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form, Request
 from sqlalchemy.orm import Session
 from model import BookStore
 from schemas import BookCreate, BookOut, Book
@@ -9,6 +9,11 @@ from sqlalchemy import func
 import os
 import shutil
 from jose import jwt, JWTError
+
+import stripe
+from fastapi.responses import JSONResponse
+from dotenv import load_dotenv
+
 
 #User
 from datetime import datetime,timedelta
@@ -38,6 +43,14 @@ from model import WishListFolder, WishListItem
 from schemas import CartCreate, CartOut
 from model import Cart
 
+# Booking
+from schemas import BookingCreate, BookingOut
+from model import Booking
+
+#Payment
+from schemas import PaymentCreate, PaymentOut
+from model import Payment
+
 SECRETE_KEY = 'your_secrete_key_12345'
 ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -45,8 +58,11 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 30
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl='login')
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+load_dotenv()
 
 app = FastAPI()
+
+stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
 app.add_middleware(
     CORSMiddleware,
@@ -65,8 +81,64 @@ def get_db():
     finally:
         db.close()
     
+
+@app.post("/create-checkout-session")
+async def create_checkout_session(request: Request):
+    try:
+        data = await request.json()
+        checkout_session = stripe.checkout.Session.create(
+            payment_method_types=["card"],
+            line_items=[
+                {
+                    "price_data":{
+                        "currency":"inr",
+                        "product_data": {"name": data["title"]},
+                        "unit_amount": int(data["price"]) * 100,
+                    },
+                    "quantity": 2,
+                }
+            ],
+            mode="payment",
+            success_url="http://localhost:8000/success",
+            cancel_url="http://localhost:8000/cancel"
+        ) 
+        return {"checkout_url":checkout_session.url} 
     
-  
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    
+@app.get("/success")
+def payment_success():
+    return {"message": "payment successful"}
+
+@app.get("/cancel")
+def payment_cancel():
+    return {"message": "payment cancelled"}
+
+
+# 4242 4242 4242 4242
+# Exp: any future date
+# CVC: 123
+
+@app.post("/webhook")
+async def stripe_webhook(request: Request):
+    payload = await request.body()
+    sig_header = request.headers.get("stripe-signature")
+    endpoint_secret = "whsec_qDZh0NgfiGKJ6fTtWjOXdv5Oorv1LZs5"
+    event = None
+    
+    try: 
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, endpoint_secret
+        )
+    except stripe.error.SignatureVerificationError:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    
+    if event["type"] == "checkout.session.completed":
+        Session = event["data"]["object"]
+        
+    return JSONResponse(status_code=200 , content={"message" : "success"})
+     
     
     
 #Users
@@ -720,20 +792,29 @@ def add_to_cart(user_id: int, payload: CartCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="User not found")
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
+    if payload.quantity > book.stock:
+        raise HTTPException(status_code=404, detail=f"only {book.stock} units available for {book.title}")
     
     existing_cart_item = db.query(Cart).filter_by(user_id=user_id, book_id=payload.book_id).first()
     
     if existing_cart_item:
-        existing_cart_item.quantity += payload.quantity
+        new_quantity = existing_cart_item.quantity = payload.quantity
+        
+        if new_quantity > book.stock:
+            raise HTTPException(status_code=404, detail=f"only {book.stock} units available for {book.title}")
+        
+        existing_cart_item.quantity = new_quantity
+        existing_cart_item.price = existing_cart_item.quantity * book.price
         db.commit()
         db.refresh(existing_cart_item)
         return existing_cart_item
     
-
+    total_price = book.price * payload.quantity
     new_cart_item = Cart(
         user_id=user_id,
         book_id=payload.book_id,
-        quantity=payload.quantity or 1
+        quantity=payload.quantity or 1,
+        price= total_price
     )
     db.add(new_cart_item)
     db.commit()
@@ -773,5 +854,16 @@ def delete_cart(
     return {"message": f"Cart with ID {cart_id} deleted successfully"}
 
 
+# Booking
 
-
+# @app.post("/user/create-booking", response_model=BookingOut, status_code=status.HTTP_201_CREATED,  tags=["Booking"])
+# def create_booking(user_id: int, payload: BookingCreate, db: Session = Depends(get_db)):
+#     user = db.query(User).get(user_id)
+    
+    
+#     if not user:
+#         raise HTTPException(status_code=404, detail="User not found")
+#     if not book:
+#         raise HTTPException(status_code=404, detail="Book not found")
+#     if payload.quantity > book.stock:
+#         raise HTTPException(status_code=404, detail=f"only {book.stock} units available for {book.title}")

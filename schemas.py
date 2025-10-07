@@ -179,14 +179,82 @@ class CartCreate(BaseModel):
     book_id: int
     user_id: int
     quantity: Optional[int] = 1
+    price: int
     
 class CartOut(BaseModel):
     cart_id: int
     book_id: int
     user_id: int
     quantity: int
+    price: int
 
     model_config = {
         "from_attributes": True
     }
     
+    
+    
+# Booking
+
+class BookingCreate(BaseModel):
+
+    cart_id: int
+    user_id: int
+    
+    name: str
+    phone: int
+    email: EmailStr
+    streetAddress: str
+    city: str
+    state: str
+    postal: int
+    country: str
+    
+    payment_method: str
+    total_price: int
+    booking_status: str
+    
+class BookingOut(BaseModel):
+    booking_id: int
+    cart_id: int
+    user_id: int
+    
+    name: str
+    phone: int
+    email: EmailStr
+    streetAddress: str
+    city: str
+    state: str
+    postal: int
+    country: str
+    
+    payment_method: str
+    total_price: int
+    booking_status: str
+    
+    model_config = {
+        "from_attributes": True
+    }
+    
+class PaymentCreate(BaseModel):
+
+    user_id: int
+    transaction_id: str
+    amount: int
+    payment_status: str
+    payment_method: str
+    create_at: datetime
+    
+class PaymentOut(BaseModel):
+    
+    payment_id: int
+    user_id: int
+    transaction_id: str
+    amount: int
+    payment_status: str
+    payment_method: str
+    create_at: datetime
+    
+    model_config = {
+        "from_attributes": True
+    }
